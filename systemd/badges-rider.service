@@ -1,0 +1,21 @@
+# 캄몬라이더 한 회차(scripts/rider-serve.sh). badges-rider.timer가 매 10분의 2분에 띄운다.
+[Unit]
+Description=badges Calmmon Rider race
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/badges-rider.env
+Environment=PATH=/opt/badges-rider:/usr/bin:/bin
+Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/badges-rider/browsers
+Environment=HOME=/var/lib/badges-rider
+StateDirectory=badges-rider
+WorkingDirectory=/var/lib/badges-rider
+ExecStart=/opt/badges-rider/app/scripts/rider-serve.sh
+TimeoutStartSec=540
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

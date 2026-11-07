@@ -1,0 +1,9 @@
+[Unit]
+Description=badges Calmmon Rider race every 10 minutes (8 minutes before publish)
+
+[Timer]
+OnCalendar=*:02/10:00
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
