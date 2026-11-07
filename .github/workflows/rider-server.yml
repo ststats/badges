@@ -1,0 +1,46 @@
+name: Rider server
+
+# 캄몬라이더(scripts/rider-serve.sh)를 오라클 서버(self-hosted 러너, 라벨 oracle)에 배포한다.
+# 서버의 systemd 타이머(systemd/badges-rider.*)가 10분마다 녹화해 올린다. 회차가 도는 중이면 끝나기를 기다렸다 바꾼다.
+# 커밋을 하나로 두고 강제 푸시해서 paths 조건이 맞지 않으므로 main에 올릴 때마다 배포한다.
+# 멈추려면 서버에서 sudo systemctl disable --now badges-rider.timer
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rider-server
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, oracle]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: 서버에 설치
+        env:
+          RIDER_PUSH_TOKEN: ${{ secrets.RIDER_PUSH_TOKEN }}
+        run: |
+          set -euo pipefail
+          [ -n "$RIDER_PUSH_TOKEN" ] || { echo 'RIDER_PUSH_TOKEN 비밀값이 없습니다'; exit 1; }
+          root=/opt/badges-rider
+          while systemctl is-active --quiet badges-rider.service; do sleep 5; done
+          sudo rm -rf "$root/app"
+          sudo install -d "$root/app"
+          sudo install -m 755 "$(command -v node)" "$root/node"
+          git ls-files -z | sudo xargs -0 cp --parents -t "$root/app"
+          sudo env "PATH=$root:$PATH" npm ci --prefix "$root/app" --no-audit --no-fund
+          sudo env "PATH=$root:$PATH" "PLAYWRIGHT_BROWSERS_PATH=$root/browsers" "$root/app/node_modules/.bin/playwright" install chromium
+          printf 'GITHUB_TOKEN=%s\n' "$RIDER_PUSH_TOKEN" | sudo install -m 600 /dev/stdin /etc/badges-rider.env
+          sudo install -m 644 systemd/badges-rider.service systemd/badges-rider.timer /etc/systemd/system/
+          sudo systemctl daemon-reload
+          sudo systemctl enable --now badges-rider.timer
+          systemctl list-timers badges-rider.timer --no-pager
